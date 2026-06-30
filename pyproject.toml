@@ -1,0 +1,84 @@
+[project]
+name = "conjure-sdk"
+version = "0.1.0"
+description = "Real-time hand & face gesture → ability engine. The Conjure engine, without the rendering."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [
+    { name = "STERBAN0" },
+]
+keywords = ["gesture", "hand-tracking", "mediapipe", "computer-vision", "sdk"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Multimedia :: Graphics",
+    "Topic :: Scientific/Engineering :: Image Recognition",
+    "Topic :: Software Development :: Libraries",
+]
+# numpy is the only hard runtime dependency: the pure pipeline (GesturePipeline
+# + make_frame) needs nothing else. opencv + mediapipe are only used by
+# WebcamSource — install the `tracking` extra for the batteries-included tier.
+# Upper bounds guard a future major release from breaking a fresh install.
+dependencies = [
+    "numpy>=1.24,<3",
+]
+
+[project.optional-dependencies]
+tracking = [
+    "opencv-python>=4.8,<5",
+    "mediapipe>=0.10.9,<0.11",
+]
+dev = [
+    "opencv-python>=4.8,<5",
+    "mediapipe>=0.10.9,<0.11",
+    "pytest>=7.0",
+    "pytest-cov>=4.0",
+    "ruff>=0.1.0",
+    "black>=23.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/STERBAN0/conjure-sdk"
+Issues = "https://github.com/STERBAN0/conjure-sdk/issues"
+
+# Flat layout: four package dirs plus one top-level module at the repo root.
+# Declared explicitly because setuptools auto-discovery refuses to guess when
+# multiple top-level packages share the root.
+[tool.setuptools]
+py-modules = ["config"]
+packages = ["conjure_sdk", "core", "gestures", "vision"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+markers = [
+    "unit: marks tests as unit tests (deselect with '-m \"not unit\"')",
+    "integration: marks tests as integration tests",
+]
+filterwarnings = [
+    "ignore::DeprecationWarning",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E501"]
+
+[tool.black]
+line-length = 100
+target-version = ["py310", "py311", "py312", "py313"]
+
+[build-system]
+requires = ["setuptools>=65"]
+build-backend = "setuptools.build_meta"
