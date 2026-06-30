@@ -1,5 +1,7 @@
 # Conjure SDK
 
+[![tests](https://github.com/STERBAN0/conjure-sdk/actions/workflows/tests.yml/badge.svg)](https://github.com/STERBAN0/conjure-sdk/actions/workflows/tests.yml)
+
 Real-time hand and face gesture recognition that emits **abilities**, not just
 landmarks. Make a Sasuke seal and the engine tells you `chidori` is charging;
 flick your fingers and it fires. This is the [Conjure](https://github.com/STERBAN0/conjure)
