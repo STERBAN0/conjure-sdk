@@ -56,9 +56,28 @@ _STABLE_LM_INDICES = (1, 152, 234, 454, 33, 263)  # nose, chin, cheeks, temples
 # Fallback: well-known "left eye" / "right eye" mesh landmarks.
 _LEFT_EYE_INDICES = (468, 469, 470, 471, 472)   # left iris (if present)
 _RIGHT_EYE_INDICES = (473, 474, 475, 476, 477)  # right iris (if present)
-# Fallback eye landmarks present in the 468-point mesh.
+# Fallback eye landmarks present in the 468-point mesh. Layout: (outer corner,
+# inner corner, *lid points). The lid points straddle the eyelid line, so their
+# vertical spread collapses toward 0 when the eye shuts.
 _LEFT_EYE_FALLBACK = (33, 133, 160, 159, 158, 144, 145, 153)
 _RIGHT_EYE_FALLBACK = (362, 263, 387, 386, 385, 373, 374, 380)
+
+# Below this eyelid-gap / eye-width ratio, an eye counts as closed for the
+# per-eye open/closed state (see _eye_open_ratio). Higher = more sensitive
+# (triggers on a lighter close); this sits close enough to a typical open-eye
+# ratio that a partial close already crosses it, rather than requiring a hard
+# squint.
+_EYE_OPEN_RATIO_THRESHOLD: float = 0.22
+
+# Mouth landmarks: (left corner, right corner, upper inner lip, lower inner lip).
+# Indices are the standard MediaPipe 468-point face mesh mouth topology.
+_MOUTH_INDICES: tuple[int, int, int, int] = (61, 291, 13, 14)
+
+# Above this inner-lip-gap / mouth-width ratio, the mouth counts as open (see
+# _mouth_open_ratio). Unlike the eye ratio, mouth opening is unbounded (the
+# gap keeps growing as the jaw drops), so this is picked to sit above normal
+# closed-mouth jitter but below a deliberate open/talking mouth.
+_MOUTH_OPEN_RATIO_THRESHOLD: float = 0.35
 
 # Head-orientation landmarks used to derive looking direction from head pose.
 # Landmark 1 = nose tip (MediaPipe canonical face mesh, consistent across 468-
@@ -200,7 +219,9 @@ class FaceTracker:
         # Build numpy array of normalised landmarks: (N, 3)
         lm = np.array([[p.x, p.y, p.z] for p in lm_list], dtype=np.float32)
 
-        # --- Eye blink via blendshapes ---
+        # --- Eye blink via blendshapes (Laser Eyes trigger — unchanged) -----
+        # both_eyes_closed stays exactly as upstream Conjure computes it: both
+        # eyeBlinkLeft and eyeBlinkRight blendshapes above threshold.
         both_eyes_closed = False
         try:
             blendshapes = (
@@ -220,6 +241,22 @@ class FaceTracker:
         except Exception:
             log.debug("FaceTracker: blendshape read failed", exc_info=True)
 
+        # --- Per-eye closed state, from landmark geometry, not blendshapes --
+        # The eyeBlinkLeft/eyeBlinkRight blendshapes label eyes using MediaPipe's
+        # own (unmirrored, subject-anatomical) convention, which does not
+        # necessarily line up with which side of the MIRRORED frame the
+        # _LEFT_EYE_FALLBACK / _RIGHT_EYE_FALLBACK landmark groups end up
+        # drawn on — mixing the two caused one eye's ring to reflect the
+        # other eye's state. Deriving per-eye closure straight from each
+        # landmark group's own eyelid gap ties the reported state to the
+        # exact same points used for left_eye_px/right_eye_px, so whichever
+        # ring is drawn where always reports that eye's own state.
+        left_eye_closed = _eye_open_ratio(lm, num_lm, _LEFT_EYE_FALLBACK) < _EYE_OPEN_RATIO_THRESHOLD
+        right_eye_closed = _eye_open_ratio(lm, num_lm, _RIGHT_EYE_FALLBACK) < _EYE_OPEN_RATIO_THRESHOLD
+
+        # --- Mouth open/closed, from landmark geometry -----------------------
+        mouth_open = _mouth_open_ratio(lm, num_lm) > _MOUTH_OPEN_RATIO_THRESHOLD
+
         # Accumulate or reset the closed-eyes timer.
         if both_eyes_closed:
             self._eyes_closed_duration += max(0.0, dt)
@@ -231,6 +268,7 @@ class FaceTracker:
                                      _LEFT_EYE_FALLBACK, w, h)
         right_eye_px = _eye_center_px(lm, num_lm, _RIGHT_EYE_INDICES,
                                       _RIGHT_EYE_FALLBACK, w, h)
+        mouth_px = _mean_px(lm, num_lm, _MOUTH_INDICES, w, h)
 
         # --- Face centre ---
         face_center = _face_center(lm, num_lm, _STABLE_LM_INDICES)
@@ -246,8 +284,12 @@ class FaceTracker:
             present=True,
             both_eyes_closed=both_eyes_closed,
             eyes_closed_duration=self._eyes_closed_duration,
+            left_eye_closed=left_eye_closed,
+            right_eye_closed=right_eye_closed,
             left_eye_px=left_eye_px,
             right_eye_px=right_eye_px,
+            mouth_open=mouth_open,
+            mouth_px=mouth_px,
             face_center=face_center,
             gaze=gaze,
             landmarks=lm,
@@ -379,6 +421,55 @@ def _read_blendshape(blendshapes: list, name: str) -> float | None:
         except Exception:
             continue
     return None
+
+
+def _eye_open_ratio(lm: np.ndarray, num_lm: int, fallback_indices: tuple[int, ...]) -> float:
+    """Eyelid gap normalised by eye width, for one eye's landmark group.
+
+    *fallback_indices* is (outer corner, inner corner, *lid points), matching
+    ``_LEFT_EYE_FALLBACK`` / ``_RIGHT_EYE_FALLBACK``. The lid points straddle
+    the eyelid line, so their vertical spread shrinks toward 0 as the eye
+    closes; dividing by the corner-to-corner width makes the ratio
+    scale-invariant. Returns 1.0 (treated as open) when landmarks are missing.
+    """
+    corner_a, corner_b = fallback_indices[0], fallback_indices[1]
+    lid_indices = [i for i in fallback_indices[2:] if i < num_lm]
+    if corner_a >= num_lm or corner_b >= num_lm or not lid_indices:
+        return 1.0
+    width = float(np.linalg.norm(lm[corner_a, :2] - lm[corner_b, :2])) + 1e-6
+    ys = lm[lid_indices, 1]
+    return float(ys.max() - ys.min()) / width
+
+
+def _mouth_open_ratio(lm: np.ndarray, num_lm: int) -> float:
+    """Inner-lip gap normalised by mouth width.
+
+    Mirrors ``_eye_open_ratio``'s shape but the direction is reversed: this
+    ratio grows as the mouth opens and sits near 0 when closed. Returns 0.0
+    (treated as closed) when landmarks are missing.
+    """
+    left, right, upper, lower = _MOUTH_INDICES
+    if max(left, right, upper, lower) >= num_lm:
+        return 0.0
+    width = float(np.linalg.norm(lm[left, :2] - lm[right, :2])) + 1e-6
+    gap = float(np.linalg.norm(lm[upper, :2] - lm[lower, :2]))
+    return gap / width
+
+
+def _mean_px(
+    lm: np.ndarray,
+    num_lm: int,
+    indices: tuple[int, ...],
+    w: int,
+    h: int,
+) -> tuple[int, int]:
+    """Return the pixel (x, y) centroid of *indices*, or (0, 0) if missing."""
+    valid = [i for i in indices if i < num_lm]
+    if not valid:
+        return (0, 0)
+    pts = lm[valid, :2]
+    cx, cy = float(np.mean(pts[:, 0])), float(np.mean(pts[:, 1]))
+    return int(cx * w), int(cy * h)
 
 
 def _eye_center_px(
