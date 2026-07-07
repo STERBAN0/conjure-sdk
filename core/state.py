@@ -71,8 +71,12 @@ class FaceData:
     present: bool = False
     both_eyes_closed: bool = False
     eyes_closed_duration: float = 0.0   # seconds both eyes have been continuously closed
+    left_eye_closed: bool = False       # per-eye blink state (independent of both_eyes_closed)
+    right_eye_closed: bool = False
     left_eye_px: tuple[int, int] = (0, 0)
     right_eye_px: tuple[int, int] = (0, 0)
+    mouth_open: bool = False             # geometric mouth-open state (see FaceTracker)
+    mouth_px: tuple[int, int] = (0, 0)
     face_center: np.ndarray = field(
         default_factory=lambda: np.array([0.5, 0.5], dtype=np.float32)
     )
