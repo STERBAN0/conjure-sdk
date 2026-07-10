@@ -61,7 +61,14 @@ with WebcamSource(face=True) as source:      # face=True enables Laser Eyes
         # render result.ability / result.signals however you like
 ```
 
-Runnable: [`examples/headless_events.py`](examples/headless_events.py).
+Runnable: [`examples/headless_events.py`](examples/headless_events.py). For a
+visual look at the raw tracking (hand skeleton, face mesh, per-eye/mouth
+state, gaze vector, live telemetry panel), run
+[`examples/debug_view.py`](examples/debug_view.py):
+
+```bash
+python examples/debug_view.py --face
+```
 
 ## Per-frame output
 
@@ -76,6 +83,12 @@ Runnable: [`examples/headless_events.py`](examples/headless_events.py).
 
 `AbilityState.phase` is one of `PHASE_IDLE`, `PHASE_CHARGING`, `PHASE_ACTIVE`,
 `PHASE_RELEASING`, `PHASE_COOLDOWN`.
+
+`result.frame.face` (`FaceData | None`, present when `WebcamSource(face=True)`)
+carries per-eye and mouth state independently — `left_eye_closed`,
+`right_eye_closed`, `mouth_open` — plus `gaze`, `face_center`, and the raw
+mesh `landmarks`. `both_eyes_closed` / `eyes_closed_duration` stay as the
+dedicated Laser-Eyes trigger signal.
 
 ## Events
 
@@ -108,8 +121,9 @@ conjure-sdk/
 ├── gestures/        engine, pose classifier, ability router
 ├── vision/          webcam + MediaPipe trackers
 ├── config.py        all engine tunables
-├── examples/        headless_events.py
+├── examples/        headless_events.py, debug_view.py (+ hud_debug.py)
 ├── scripts/         download_model.py
+├── docs/            HANDOFF.md — project state and recent changes
 └── tests/           webcam-free unit tests
 ```
 
