@@ -55,6 +55,10 @@ with WebcamSource(face=True) as source:      # face=True enables Laser Eyes
 ```
 
 A runnable version is in [`examples/headless_events.py`](../examples/headless_events.py).
+For a visual debug overlay (hand skeleton, face mesh, per-eye/mouth state,
+gaze vector, live telemetry), see
+[`examples/debug_view.py`](../examples/debug_view.py) — run with
+`python examples/debug_view.py --face`.
 
 ## Per-frame output
 
@@ -69,6 +73,29 @@ A runnable version is in [`examples/headless_events.py`](../examples/headless_ev
 
 `AbilityState.phase` is one of `PHASE_IDLE`, `PHASE_CHARGING`, `PHASE_ACTIVE`,
 `PHASE_RELEASING`, `PHASE_COOLDOWN` (exported from the package).
+
+### Face tracking (`FaceData`)
+
+`result.frame.face` is `None` unless the source has face tracking on
+(`WebcamSource(face=True)`, or a `FaceData` you pass into `make_frame`).
+When present:
+
+| Field | Type | What it is |
+|---|---|---|
+| `present` | `bool` | a face was detected this frame |
+| `both_eyes_closed` | `bool` | blendshape-based, drives the Laser Eyes trigger — don't repurpose |
+| `eyes_closed_duration` | `float` | seconds `both_eyes_closed` has held continuously |
+| `left_eye_closed` / `right_eye_closed` | `bool` | independent per-eye state, from landmark geometry (a wink shows one of each) |
+| `mouth_open` | `bool` | from landmark geometry (inner-lip gap / mouth width) |
+| `left_eye_px` / `right_eye_px` / `mouth_px` | `tuple[int, int]` | pixel positions, for drawing |
+| `face_center` | `np.ndarray` | normalised (x, y) |
+| `gaze` | `np.ndarray` | magnitude-carrying 2-D offset, screen space |
+| `landmarks` | `np.ndarray \| None` | full (N, 3) normalised face mesh |
+
+`left_eye_closed`/`right_eye_closed`/`mouth_open` are independent of each
+other and of `both_eyes_closed` — they exist for consumers that want raw
+per-feature state (a debug overlay, a VTuber rig) rather than the ability
+trigger signal.
 
 ## Events
 
