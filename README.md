@@ -127,9 +127,12 @@ conjure-sdk/
 └── tests/           webcam-free unit tests
 ```
 
-`core/`, `gestures/`, `vision/`, and `config.py` are the Conjure engine,
-unmodified. Keeping them here makes this repo self-contained; sync engine fixes
-from upstream Conjure when they land.
+`core/`, `gestures/`, `vision/`, and `config.py` are the Conjure engine. Most of
+it is a straight port; `vision/face_tracker.py` and `core/state.py` have since
+diverged from upstream to add the independent per-eye and mouth detection
+described above. Keeping the engine here makes this repo self-contained; sync
+fixes from upstream Conjure when they land, and port SDK-side additions back
+if they're generally useful.
 
 ## Tests
 

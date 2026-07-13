@@ -9,6 +9,7 @@ is a demo script showing what a consumer *could* draw from the data
 
     python examples/debug_view.py            # hands only
     python examples/debug_view.py --face      # also draw face mesh + gaze
+    python examples/debug_view.py --face --fullscreen   # fill the screen (for recording)
 
 Needs pygame in addition to the `tracking` extra:
 
@@ -44,11 +45,13 @@ def main() -> int:
         description="Draw the SDK's tracking output live, using Conjure's own debug HUD."
     )
     parser.add_argument("--face", action="store_true", help="enable face tracking (gaze + mesh)")
+    parser.add_argument("--fullscreen", action="store_true", help="fill the screen (for recording)")
     args = parser.parse_args()
 
     pygame.init()
     pygame.display.set_caption("Conjure SDK - debug view")
-    screen = pygame.display.set_mode((config.WINDOW_W, config.WINDOW_H))
+    flags = pygame.SCALED | pygame.FULLSCREEN if args.fullscreen else 0
+    screen = pygame.display.set_mode((config.WINDOW_W, config.WINDOW_H), flags)
     clock = pygame.time.Clock()
 
     pipe = GesturePipeline()

@@ -75,3 +75,36 @@ Landed via [PR #1](https://github.com/STERBAN0/conjure-sdk/pull/1), merged to
 - Before any further face-tracking changes, re-read the mirror/mirroring note
   at the top of `vision/face_tracker.py` — it's the thing that caused the
   original left/right bug and is easy to get backwards again.
+
+## Doc audit (2026-07-13)
+
+Prompted by a LinkedIn post draft that overstated the SDK's ability-router
+output as if it were part of the `debug_view.py` demo. Re-verified every claim
+in both READMEs and this file against the code:
+
+- Root `README.md`'s "core/, gestures/, vision/, and config.py are the Conjure
+  engine, unmodified" line was stale — `vision/face_tracker.py` and
+  `core/state.py` diverged from upstream for the per-eye/mouth work above.
+  Fixed.
+- Everything else in both READMEs and this file checked out: per-eye/mouth
+  independence, the `both_eyes_closed` blendshape signal being separate from
+  per-eye geometry, the thumb's distance-ratio heuristic (the inverted-thumb
+  bug it replaced is fixed, not present), and the pipeline/events/roster
+  tables are all accurate to current code.
+- The pose/ability layer (`gestures/poses.py`, `gestures/router*.py`) is not
+  dead code — `GesturePipeline.update()` runs it every frame, it's the reason
+  `examples/headless_events.py` exists, and it has the heaviest test coverage
+  in the repo. It's just genuinely absent from `debug_view.py`, by design.
+- One near-exception, evaluated for removal and kept: `_is_laser_eyes()` in
+  `gestures/poses.py` no longer drives ability charging directly (the router
+  drops its match and runs its own face-driven charge/fire machine in
+  `router_laser.py` instead). It looked like a removal candidate at first
+  glance, but it's wired straight into `_raw_matches()` (`gestures/poses.py`
+  line 139, runs every frame a face is present) and has ~12 dedicated tests
+  across `tests/test_face.py` and `tests/test_poses.py` asserting the exact
+  behavior it provides: `result.matches` reports a `laser_eyes` `PoseMatch`
+  once eyes have been closed past the blink grace, independent of whether the
+  router is actually charging. Removing it would delete working, tested,
+  intentionally-documented functionality (the docstring explains exactly why
+  it's kept) purely to tidy up an unused HUD roster line. Not worth it. Left
+  as-is.
